@@ -14,6 +14,13 @@ class ProjectOrderController extends Controller
 {
     public function initiate(InitiateProjectOrderRequest $request)
     {
+        if (config('services.lemonsqueezy.checkout_enabled')) {
+            return response()->json([
+                'status' => false,
+                'message' => 'Manual order initiation is disabled. Please use Lemon Squeezy checkout.',
+            ], 410);
+        }
+
         $user = $request->user();
         if (! $user->hasVerifiedEmail()) {
             return response()->json([
@@ -26,10 +33,12 @@ class ProjectOrderController extends Controller
             ->with('project')
             ->findOrFail($request->integer('pricing_tier_id'));
 
+        $diskName = config('filesystems.project_disk', 'local');
+
         if (
             ! $tier->project->is_published
             || blank($tier->file_path)
-            || ! Storage::disk('local')->exists($tier->file_path)
+            || ! Storage::disk($diskName)->exists($tier->file_path)
         ) {
             return response()->json([
                 'status' => false,
@@ -88,13 +97,30 @@ class ProjectOrderController extends Controller
         }
 
         $filePath = $order->pricingTier->file_path;
-        $disk = Storage::disk('local');
+        $diskName = config('filesystems.project_disk', 'local');
+        $disk = Storage::disk($diskName);
 
         if (blank($filePath) || ! $disk->exists($filePath)) {
             return response()->json(['status' => false, 'message' => 'The project download is unavailable.'], 404);
         }
 
         $order->increment('download_count');
+
+        if ($diskName !== 'local' && method_exists($disk, 'temporaryUrl')) {
+            try {
+                $presignedUrl = $disk->temporaryUrl(
+                    $filePath,
+                    now()->addHours(12),
+                    [
+                        'ResponseContentDisposition' => 'attachment; filename="'.$order->project->slug.'-source-code.zip"',
+                    ]
+                );
+
+                return redirect()->away($presignedUrl);
+            } catch (\Throwable) {
+                // fall back to stream download
+            }
+        }
 
         return $disk->download($filePath, $order->project->slug.'-source-code.zip');
     }

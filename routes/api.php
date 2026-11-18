@@ -8,6 +8,8 @@ use App\Http\Controllers\Api\CommentController;
 use App\Http\Controllers\Api\ContactController;
 use App\Http\Controllers\Api\EmailVerificationController;
 use App\Http\Controllers\Api\LikeController;
+use App\Http\Controllers\Api\LemonSqueezyCheckoutController;
+use App\Http\Controllers\Api\LemonSqueezyWebhookController;
 use App\Http\Controllers\Api\PasswordResetController;
 use App\Http\Controllers\Api\PaymentController;
 use App\Http\Controllers\Api\PostController;
@@ -15,6 +17,7 @@ use App\Http\Controllers\Api\PremiumProjectController;
 use App\Http\Controllers\Api\PricingController;
 use App\Http\Controllers\Api\ProjectController;
 use App\Http\Controllers\Api\ProjectOrderController;
+use App\Http\Controllers\Api\QuoteRequestController;
 use App\Http\Controllers\Api\ServiceController;
 use App\Http\Controllers\Api\SiteSettingsController;
 use App\Http\Controllers\Api\SkillController;
@@ -32,6 +35,7 @@ Route::get('/tags', [TagController::class, 'index']);
 Route::get('/posts', [PostController::class, 'index']);
 Route::get('/posts/{slug}', [PostController::class, 'show']);
 Route::post('/contacts', [ContactController::class, 'store'])->middleware('throttle:5,1');
+Route::post('/quote-requests', [QuoteRequestController::class, 'store'])->middleware('throttle:5,1');
 Route::post('/posts/{id}/comments', [CommentController::class, 'store']);
 Route::post('/posts/{id}/likes', [LikeController::class, 'toggle']);
 Route::get('/services', [ServiceController::class, 'index']);
@@ -40,11 +44,26 @@ Route::get('/settings', [SiteSettingsController::class, 'index']);
 Route::get('/premium-projects', [PremiumProjectController::class, 'index']);
 Route::get('/premium-projects/{slug}', [PremiumProjectController::class, 'show']);
 Route::post('/orders/initiate', [ProjectOrderController::class, 'initiate'])->middleware('auth:api');
+Route::post('/checkout', [PaymentController::class, 'checkout'])
+    ->middleware('throttle:10,1')
+    ->name('checkout');
 Route::post('/checkout/session', [PaymentController::class, 'createCheckoutSession'])
     ->middleware(['auth:api', 'throttle:10,1']);
 Route::get('/checkout/session/verify', [PaymentController::class, 'verifySession'])
     ->middleware(['auth:api', 'throttle:30,1']);
 Route::post('/webhooks/stripe', StripeWebhookController::class)->name('webhooks.stripe');
+Route::post('/webhook', StripeWebhookController::class)->name('webhook');
+Route::post('/webhooks/lemonsqueezy', LemonSqueezyWebhookController::class)
+    ->middleware('throttle:120,1')
+    ->name('webhooks.lemonsqueezy');
+Route::middleware('auth:api')->group(function () {
+    Route::post('/lemonsqueezy/checkout', [LemonSqueezyCheckoutController::class, 'store'])
+        ->middleware('throttle:10,1')
+        ->name('lemonsqueezy.checkout');
+    Route::get('/orders/{order_number}/status', [LemonSqueezyCheckoutController::class, 'status'])
+        ->middleware('throttle:30,1')
+        ->name('lemonsqueezy.orders.status');
+});
 Route::get('/orders/download/{download_token}', [ProjectOrderController::class, 'download'])
     ->name('premium-projects.download');
 Route::get('/email/verify/{id}/{hash}', [EmailVerificationController::class, 'verify'])
@@ -58,7 +77,7 @@ Route::post('/email/verification-notification', [EmailVerificationController::cl
 Route::prefix('auth')->group(function () {
     Route::post('/register', [AuthController::class, 'register']);
     Route::post('/login', [AuthController::class, 'login']);
-    Route::post('/forgot-password', [PasswordResetController::class, 'forgotPassword']);
+    Route::post('/forgot-password', [PasswordResetController::class, 'forgotPassword'])->middleware('throttle:5,1');
     Route::post('/reset-password', [PasswordResetController::class, 'resetPassword']);
 });
 

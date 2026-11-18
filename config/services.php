@@ -46,4 +46,15 @@ return [
         'download_token_days' => (int) env('STRIPE_DOWNLOAD_TOKEN_DAYS', 7),
     ],
 
+    'lemonsqueezy' => [
+        // VERIFY in Lemon Squeezy docs: configure the API key and webhook signing secret for the selected test/live mode.
+        'api_key' => env('LEMONSQUEEZY_API_KEY'),
+        'store_id' => env('LEMONSQUEEZY_STORE_ID'),
+        // VERIFY in Lemon Squeezy docs: the shared variant accepts custom_price for this checkout.
+        'variant_id' => env('LEMONSQUEEZY_VARIANT_ID'),
+        'webhook_secret' => env('LEMONSQUEEZY_WEBHOOK_SECRET'),
+        'test_mode' => (bool) env('LEMONSQUEEZY_TEST_MODE', true),
+        'checkout_enabled' => (bool) env('LEMONSQUEEZY_CHECKOUT_ENABLED', false),
+    ],
+
 ];

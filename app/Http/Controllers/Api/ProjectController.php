@@ -1,9 +1,12 @@
 <?php
+
 // app/Http/Controllers/Api/ProjectController.php
+
 namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
 use App\Models\Project;
+use App\Models\Service;
 use Illuminate\Http\Request;
 
 class ProjectController extends Controller
@@ -25,7 +28,13 @@ class ProjectController extends Controller
 
     public function show(Project $project)
     {
-        return response()->json(['status' => true, 'data' => $project]);
+        $services = Service::query()->orderBy('order')->take(3)->get();
+
+        return response()->json([
+            'status' => true,
+            'data' => $project,
+            'related_services' => $services,
+        ]);
     }
 
     // Admin only
@@ -45,6 +54,7 @@ class ProjectController extends Controller
         ]);
 
         $project = Project::create($request->all());
+
         return response()->json(['status' => true, 'data' => $project], 201);
     }
 
@@ -64,12 +74,14 @@ class ProjectController extends Controller
         ]);
 
         $project->update($request->all());
+
         return response()->json(['status' => true, 'data' => $project]);
     }
 
     public function destroy(Project $project)
     {
         $project->delete();
+
         return response()->json(['status' => true, 'message' => 'Project deleted.']);
     }
 }

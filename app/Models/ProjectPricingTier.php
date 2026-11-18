@@ -53,7 +53,7 @@ class ProjectPricingTier extends Model
     protected function fileAvailable(): Attribute
     {
         return Attribute::get(
-            fn (): bool => filled($this->file_path) && Storage::disk('local')->exists($this->file_path)
+            fn (): bool => filled($this->file_path) && Storage::disk(config('filesystems.project_disk', 'local'))->exists($this->file_path)
         );
     }
 }

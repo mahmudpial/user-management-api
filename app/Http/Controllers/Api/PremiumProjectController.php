@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
 use App\Models\PremiumProject;
+use App\Models\Service;
 
 class PremiumProjectController extends Controller
 {
@@ -18,7 +19,7 @@ class PremiumProjectController extends Controller
 
         return response()->json([
             'status' => true,
-            'checkout_enabled' => (bool) config('services.stripe.checkout_enabled'),
+            'checkout_enabled' => (bool) config('services.lemonsqueezy.checkout_enabled'),
             'data' => $projects,
         ]);
     }
@@ -31,6 +32,12 @@ class PremiumProjectController extends Controller
             ->with(['pricingTiers' => fn ($query) => $query->orderBy('id')])
             ->firstOrFail();
 
-        return response()->json(['status' => true, 'data' => $project]);
+        $services = Service::query()->orderBy('order')->take(3)->get();
+
+        return response()->json([
+            'status' => true,
+            'data' => $project,
+            'related_services' => $services,
+        ]);
     }
 }

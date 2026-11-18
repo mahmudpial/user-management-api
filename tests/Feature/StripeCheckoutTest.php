@@ -310,6 +310,85 @@ class StripeCheckoutTest extends TestCase
         $this->assertSame('pending', $order->fresh()->payment_status);
     }
 
+    public function test_guest_checkout_endpoint_creates_session_using_server_price(): void
+    {
+        Storage::fake('local');
+        Storage::disk('local')->put('source/project.zip', 'zip');
+        config([
+            'services.stripe.checkout_enabled' => true,
+            'services.stripe.currency' => 'usd',
+        ]);
+
+        $project = $this->createProject();
+        $tier = $project->pricingTiers()->create([
+            'tier_name' => 'Single License',
+            'price' => '150.00',
+            'discount_price' => '99.00',
+            'features' => ['Source code'],
+            'file_path' => 'source/project.zip',
+        ]);
+
+        $session = Session::constructFrom(['id' => 'cs_test_guest', 'url' => 'https://checkout.stripe.test/guest-session']);
+        $gateway = Mockery::mock(StripeCheckoutGateway::class);
+        $gateway->shouldReceive('createSession')
+            ->once()
+            ->withArgs(function (array $parameters, string $idempotencyKey) use ($tier): bool {
+                return $parameters['line_items'][0]['price_data']['unit_amount'] === 9900
+                    && $parameters['metadata']['pricing_tier_id'] === (string) $tier->id
+                    && $parameters['metadata']['customer_email'] === 'guest@example.com';
+            })
+            ->andReturn($session);
+        $this->app->instance(StripeCheckoutGateway::class, $gateway);
+
+        $response = $this->postJson('/api/checkout', [
+            'projectId' => $project->id,
+            'customerEmail' => 'guest@example.com',
+            'customerName' => 'Guest Buyer',
+            'amount' => '0.01',
+        ]);
+
+        $response->assertCreated()
+            ->assertJsonPath('success', true)
+            ->assertJsonPath('data.checkout_url', 'https://checkout.stripe.test/guest-session');
+
+        $this->assertDatabaseHas('project_orders', [
+            'project_id' => $project->id,
+            'pricing_tier_id' => $tier->id,
+            'amount' => '99.00',
+            'customer_email' => 'guest@example.com',
+            'payment_status' => 'pending',
+            'stripe_checkout_session_id' => 'cs_test_guest',
+        ]);
+    }
+
+    public function test_webhook_alias_endpoint_processes_valid_stripe_events(): void
+    {
+        config(['services.stripe.webhook_secret' => 'whsec_test_secret']);
+
+        $timestamp = time();
+        $payload = json_encode([
+            'id' => 'evt_test_alias_unhandled',
+            'type' => 'customer.created',
+            'data' => ['object' => ['id' => 'cus_123']],
+        ], JSON_THROW_ON_ERROR);
+
+        $signature = 't='.$timestamp.',v1='.hash_hmac('sha256', $timestamp.'.'.$payload, 'whsec_test_secret');
+
+        $this->call(
+            'POST',
+            '/api/webhook',
+            [],
+            [],
+            [],
+            [
+                'CONTENT_TYPE' => 'application/json',
+                'HTTP_STRIPE_SIGNATURE' => $signature,
+            ],
+            $payload
+        )->assertOk()
+            ->assertExactJson(['received' => true]);
+    }
+
     private function createProject(): PremiumProject
     {
         return PremiumProject::create([

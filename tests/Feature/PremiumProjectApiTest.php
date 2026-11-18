@@ -47,6 +47,27 @@ class PremiumProjectApiTest extends TestCase
             ->assertJsonMissing(['slug' => $hidden->slug]);
     }
 
+    public function test_public_catalog_checkout_flag_uses_lemon_squeezy_configuration(): void
+    {
+        config([
+            'services.stripe.checkout_enabled' => true,
+            'services.lemonsqueezy.checkout_enabled' => false,
+        ]);
+
+        $this->getJson('/api/premium-projects')
+            ->assertOk()
+            ->assertJsonPath('checkout_enabled', false);
+
+        config([
+            'services.stripe.checkout_enabled' => false,
+            'services.lemonsqueezy.checkout_enabled' => true,
+        ]);
+
+        $this->getJson('/api/premium-projects')
+            ->assertOk()
+            ->assertJsonPath('checkout_enabled', true);
+    }
+
     public function test_order_initiation_uses_server_price_and_stores_only_a_token_hash(): void
     {
         Storage::fake('local');

@@ -105,7 +105,8 @@ class ProjectManagementController extends Controller
         $data['billing_type'] = $data['billing_type'] ?? 'one_time';
 
         if ($request->hasFile('source_code_file')) {
-            $data['file_path'] = $this->storeUploadedFile($request, 'source_code_file', 'premium-projects/source-codes', 'local');
+            $disk = config('filesystems.project_disk', 'local');
+            $data['file_path'] = $this->storeUploadedFile($request, 'source_code_file', 'premium-projects/source-codes', $disk);
         }
 
         $tier = $project->pricingTiers()->create($data);
@@ -122,7 +123,8 @@ class ProjectManagementController extends Controller
         $oldFilePath = $tier->file_path;
 
         if ($request->hasFile('source_code_file')) {
-            $data['file_path'] = $this->storeUploadedFile($request, 'source_code_file', 'premium-projects/source-codes', 'local');
+            $disk = config('filesystems.project_disk', 'local');
+            $data['file_path'] = $this->storeUploadedFile($request, 'source_code_file', 'premium-projects/source-codes', $disk);
         }
 
         $tier->update($data);
@@ -223,7 +225,8 @@ class ProjectManagementController extends Controller
             ->exists();
 
         if (! $stillInUse) {
-            $this->deleteStoredFile($path, 'local');
+            $disk = config('filesystems.project_disk', 'local');
+            $this->deleteStoredFile($path, $disk);
         }
     }
 

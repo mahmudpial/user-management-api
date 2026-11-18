@@ -44,7 +44,7 @@ class UserController extends Controller
                     $filePath = $order->pricingTier?->file_path;
                     $canDownload = $order->payment_status === 'completed'
                         && filled($filePath)
-                        && Storage::disk('local')->exists($filePath);
+                        && Storage::disk(config('filesystems.project_disk', 'local'))->exists($filePath);
 
                     return [
                         'id' => $order->id,
@@ -87,13 +87,30 @@ class UserController extends Controller
 
         $order->loadMissing(['project:id,slug', 'pricingTier:id,file_path']);
         $filePath = $order->pricingTier?->file_path;
-        $disk = Storage::disk('local');
+        $diskName = config('filesystems.project_disk', 'local');
+        $disk = Storage::disk($diskName);
 
         if (blank($filePath) || ! $disk->exists($filePath)) {
             return response()->json(['status' => false, 'message' => 'The project download is unavailable.'], 404);
         }
 
         $order->increment('download_count');
+
+        if ($diskName !== 'local' && method_exists($disk, 'temporaryUrl')) {
+            try {
+                $presignedUrl = $disk->temporaryUrl(
+                    $filePath,
+                    now()->addHours(12),
+                    [
+                        'ResponseContentDisposition' => 'attachment; filename="'.$order->project->slug.'-source-code.zip"',
+                    ]
+                );
+
+                return redirect()->away($presignedUrl);
+            } catch (\Throwable) {
+                // fall back to stream download
+            }
+        }
 
         return $disk->download($filePath, $order->project->slug.'-source-code.zip');
     }

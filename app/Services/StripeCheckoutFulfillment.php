@@ -1,7 +1,6 @@
 <?php
 
 namespace App\Services;
-
 use App\Events\OrderPaid;
 use App\Models\PaymentLog;
 use App\Models\ProjectOrder;
@@ -68,7 +67,8 @@ class StripeCheckoutFulfillment
             }
 
             $tier = $order->pricingTier;
-            if (blank($tier->file_path) || ! Storage::disk('local')->exists($tier->file_path)) {
+            $diskName = config('filesystems.project_disk', 'local');
+            if (blank($tier->file_path) || ! Storage::disk($diskName)->exists($tier->file_path)) {
                 throw new UnprocessableEntityHttpException('The purchased project archive is unavailable.');
             }
 

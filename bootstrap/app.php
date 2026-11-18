@@ -15,6 +15,7 @@ return Application::configure(basePath: dirname(__DIR__))
     ->withMiddleware(function (Middleware $middleware) {
         // HandleCors অবশ্যই সবার আগে বা সবার উপরে থাকা ভালো
         $middleware->append(HandleCors::class);
+        $middleware->validateCsrfTokens(except: ['api/webhooks/lemonsqueezy']);
 
         $middleware->alias([
             'admin' => \App\Http\Middleware\CheckAdminRole::class,
