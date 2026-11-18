@@ -100,6 +100,38 @@ class EmailVerificationTest extends TestCase
         $this->assertStringContainsString('signature=', $query['url']);
     }
 
+    public function test_verification_notification_uses_https_forwarded_by_the_render_proxy(): void
+    {
+        $user = User::create([
+            'name' => 'Proxy Verified Buyer',
+            'email' => 'proxy-verify@example.com',
+            'password' => 'secret-password',
+        ]);
+        $token = $user->createToken('vue-spa')->plainTextToken;
+        $backendUrl = null;
+
+        Notification::shouldReceive('send')
+            ->once()
+            ->andReturnUsing(function ($notifiable, $notification) use (&$backendUrl): void {
+                $mail = $notification->toMail($notifiable);
+                parse_str((string) parse_url($mail->actionUrl, PHP_URL_QUERY), $query);
+                $backendUrl = $query['url'] ?? null;
+            });
+
+        $this->withServerVariables([
+            'HTTP_HOST' => 'pial-personai-website-api.onrender.com',
+            'HTTP_X_FORWARDED_PROTO' => 'https',
+        ])
+            ->withToken($token)
+            ->postJson('/api/email/verification-notification')
+            ->assertOk();
+
+        $this->assertIsString($backendUrl);
+        $this->assertSame('https', parse_url($backendUrl, PHP_URL_SCHEME));
+        $this->assertStringContainsString('/api/email/verify/', $backendUrl);
+        $this->assertStringContainsString('signature=', $backendUrl);
+    }
+
     public function test_signed_verification_marks_user_verified_and_dispatches_event(): void
     {
         Event::fake([Verified::class]);
