@@ -24,6 +24,9 @@ COPY --from=composer:latest /usr/bin/composer /usr/bin/composer
 # ৫. ওয়ার্কিং ডিরেক্টরি সেটআপ
 WORKDIR /var/www
 
+# Configure PHP for premium source ZIP uploads.
+COPY docker/php/uploads.ini /usr/local/etc/php/conf.d/uploads.ini
+
 # ৬. প্রজেক্ট ফাইলগুলো কপি করা
 COPY . .
 
