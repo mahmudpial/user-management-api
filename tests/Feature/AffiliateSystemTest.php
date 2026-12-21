@@ -7,6 +7,7 @@ use App\Models\AffiliateLink;
 use App\Models\AffiliateResource;
 use App\Models\Post;
 use App\Models\User;
+use Database\Seeders\AffiliateResourceSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Hash;
 use Tests\TestCase;
@@ -211,5 +212,19 @@ class AffiliateSystemTest extends TestCase
         $response->assertHeader('Content-Type', 'application/xml; charset=UTF-8');
         $response->assertSee('/blog/best-hosting-laravel-12', false);
         $response->assertSee('/resources', false);
+    }
+
+    public function test_affiliate_resource_seeder_is_idempotent(): void
+    {
+        $this->seed(AffiliateResourceSeeder::class);
+        $firstCount = AffiliateResource::count();
+        $firstLinkCount = AffiliateLink::count();
+
+        $this->seed(AffiliateResourceSeeder::class);
+
+        $this->assertGreaterThanOrEqual(9, $firstCount);
+        $this->assertGreaterThanOrEqual(4, $firstLinkCount);
+        $this->assertEquals($firstCount, AffiliateResource::count());
+        $this->assertEquals($firstLinkCount, AffiliateLink::count());
     }
 }
