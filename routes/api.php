@@ -1,17 +1,16 @@
 <?php
 
+use App\Http\Controllers\Api\Admin\AffiliateManagementController;
 use App\Http\Controllers\Api\Admin\ProjectManagementController;
 use App\Http\Controllers\Api\AdminController;
+use App\Http\Controllers\Api\AffiliateController;
 use App\Http\Controllers\Api\AuthController;
 use App\Http\Controllers\Api\CategoryController;
 use App\Http\Controllers\Api\CommentController;
 use App\Http\Controllers\Api\ContactController;
 use App\Http\Controllers\Api\EmailVerificationController;
 use App\Http\Controllers\Api\LikeController;
-use App\Http\Controllers\Api\LemonSqueezyCheckoutController;
-use App\Http\Controllers\Api\LemonSqueezyWebhookController;
 use App\Http\Controllers\Api\PasswordResetController;
-use App\Http\Controllers\Api\PaymentController;
 use App\Http\Controllers\Api\PostController;
 use App\Http\Controllers\Api\PremiumProjectController;
 use App\Http\Controllers\Api\PricingController;
@@ -21,7 +20,7 @@ use App\Http\Controllers\Api\QuoteRequestController;
 use App\Http\Controllers\Api\ServiceController;
 use App\Http\Controllers\Api\SiteSettingsController;
 use App\Http\Controllers\Api\SkillController;
-use App\Http\Controllers\Api\StripeWebhookController;
+use App\Http\Controllers\Api\SslCommerzController;
 use App\Http\Controllers\Api\TagController;
 use App\Http\Controllers\Api\UserController;
 use Illuminate\Support\Facades\Route;
@@ -43,26 +42,31 @@ Route::get('/pricing', [PricingController::class, 'index']);
 Route::get('/settings', [SiteSettingsController::class, 'index']);
 Route::get('/premium-projects', [PremiumProjectController::class, 'index']);
 Route::get('/premium-projects/{slug}', [PremiumProjectController::class, 'show']);
-Route::post('/orders/initiate', [ProjectOrderController::class, 'initiate'])->middleware('auth:api');
-Route::post('/checkout', [PaymentController::class, 'checkout'])
-    ->middleware('throttle:10,1')
-    ->name('checkout');
-Route::post('/checkout/session', [PaymentController::class, 'createCheckoutSession'])
-    ->middleware(['auth:api', 'throttle:10,1']);
-Route::get('/checkout/session/verify', [PaymentController::class, 'verifySession'])
-    ->middleware(['auth:api', 'throttle:30,1']);
-Route::post('/webhooks/stripe', StripeWebhookController::class)->name('webhooks.stripe');
-Route::post('/webhook', StripeWebhookController::class)->name('webhook');
-Route::post('/webhooks/lemonsqueezy', LemonSqueezyWebhookController::class)
+
+// Affiliate Resources, Safe Redirects & Dynamic Sitemap
+Route::get('/affiliate/resources', [AffiliateController::class, 'resources']);
+Route::get('/go/{slug}', [AffiliateController::class, 'redirect'])->middleware('throttle:60,1');
+Route::get('/go/{slug}/resolve', [AffiliateController::class, 'resolve'])->middleware('throttle:60,1');
+Route::get('/sitemap.xml', [AffiliateController::class, 'sitemap']);
+Route::post('/sslcommerz/ipn', [SslCommerzController::class, 'ipn'])
     ->middleware('throttle:120,1')
-    ->name('webhooks.lemonsqueezy');
+    ->name('sslcommerz.ipn');
+Route::post('/sslcommerz/callback/success', [SslCommerzController::class, 'success'])
+    ->middleware('throttle:30,1')
+    ->name('sslcommerz.callback.success');
+Route::post('/sslcommerz/callback/fail', [SslCommerzController::class, 'fail'])
+    ->middleware('throttle:30,1')
+    ->name('sslcommerz.callback.fail');
+Route::post('/sslcommerz/callback/cancel', [SslCommerzController::class, 'cancel'])
+    ->middleware('throttle:30,1')
+    ->name('sslcommerz.callback.cancel');
 Route::middleware('auth:api')->group(function () {
-    Route::post('/lemonsqueezy/checkout', [LemonSqueezyCheckoutController::class, 'store'])
+    Route::post('/sslcommerz/checkout', [SslCommerzController::class, 'store'])
         ->middleware('throttle:10,1')
-        ->name('lemonsqueezy.checkout');
-    Route::get('/orders/{order_number}/status', [LemonSqueezyCheckoutController::class, 'status'])
+        ->name('sslcommerz.checkout');
+    Route::get('/sslcommerz/orders/{order_number}/status', [SslCommerzController::class, 'status'])
         ->middleware('throttle:30,1')
-        ->name('lemonsqueezy.orders.status');
+        ->name('sslcommerz.orders.status');
 });
 Route::get('/orders/download/{download_token}', [ProjectOrderController::class, 'download'])
     ->name('premium-projects.download');
@@ -100,6 +104,7 @@ Route::middleware('auth:api')->group(function () {
 Route::middleware(['auth:api', 'admin'])->prefix('admin')->group(function () {
     Route::get('/orders', [ProjectManagementController::class, 'orders']);
     Route::patch('/orders/{order}/payment-status', [ProjectManagementController::class, 'updateOrderPayment']);
+    Route::post('/orders/{order}/refund', [ProjectManagementController::class, 'refundOrder']);
 
     Route::get('/premium-projects', [ProjectManagementController::class, 'index']);
     Route::post('/premium-projects', [ProjectManagementController::class, 'store']);
@@ -177,4 +182,20 @@ Route::middleware(['auth:api', 'admin'])->prefix('admin')->group(function () {
     Route::post('/pricing', [PricingController::class, 'store']);
     Route::put('/pricing/{plan}', [PricingController::class, 'update']);
     Route::delete('/pricing/{plan}', [PricingController::class, 'destroy']);
+
+    // Affiliate Resources, Links & Click Analytics
+    Route::prefix('affiliate')->group(function () {
+        Route::get('/stats', [AffiliateManagementController::class, 'stats']);
+        Route::get('/resources', [AffiliateManagementController::class, 'indexResources']);
+        Route::post('/resources', [AffiliateManagementController::class, 'storeResource']);
+        Route::put('/resources/{resource}', [AffiliateManagementController::class, 'updateResource']);
+        Route::patch('/resources/{resource}', [AffiliateManagementController::class, 'updateResource']);
+        Route::delete('/resources/{resource}', [AffiliateManagementController::class, 'destroyResource']);
+
+        Route::get('/links', [AffiliateManagementController::class, 'indexLinks']);
+        Route::post('/links', [AffiliateManagementController::class, 'storeLink']);
+        Route::put('/links/{link}', [AffiliateManagementController::class, 'updateLink']);
+        Route::patch('/links/{link}', [AffiliateManagementController::class, 'updateLink']);
+        Route::delete('/links/{link}', [AffiliateManagementController::class, 'destroyLink']);
+    });
 });

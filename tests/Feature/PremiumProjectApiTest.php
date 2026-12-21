@@ -4,7 +4,6 @@ namespace Tests\Feature;
 
 use App\Models\PremiumProject;
 use App\Models\ProjectOrder;
-use App\Models\User;
 use Database\Seeders\PremiumProjectSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Storage;
@@ -47,71 +46,19 @@ class PremiumProjectApiTest extends TestCase
             ->assertJsonMissing(['slug' => $hidden->slug]);
     }
 
-    public function test_public_catalog_checkout_flag_uses_lemon_squeezy_configuration(): void
+    public function test_public_catalog_checkout_flag_uses_sslcommerz_configuration(): void
     {
-        config([
-            'services.stripe.checkout_enabled' => true,
-            'services.lemonsqueezy.checkout_enabled' => false,
-        ]);
+        config(['services.sslcommerz.checkout_enabled' => false]);
 
         $this->getJson('/api/premium-projects')
             ->assertOk()
-            ->assertJsonPath('checkout_enabled', false);
+            ->assertJsonPath('sslcommerz_checkout_enabled', false);
 
-        config([
-            'services.stripe.checkout_enabled' => false,
-            'services.lemonsqueezy.checkout_enabled' => true,
-        ]);
+        config(['services.sslcommerz.checkout_enabled' => true]);
 
         $this->getJson('/api/premium-projects')
             ->assertOk()
-            ->assertJsonPath('checkout_enabled', true);
-    }
-
-    public function test_order_initiation_uses_server_price_and_stores_only_a_token_hash(): void
-    {
-        Storage::fake('local');
-        Storage::disk('local')->put('premium-projects/source-codes/source.zip', 'zip contents');
-        $project = PremiumProject::create([
-            'title' => 'Source project',
-            'summary' => 'Summary.',
-            'full_description' => 'Details.',
-            'tech_stack' => ['Laravel'],
-            'is_published' => true,
-        ]);
-        $tier = $project->pricingTiers()->create([
-            'tier_name' => 'Single License',
-            'price' => 120,
-            'discount_price' => 90,
-            'features' => ['Source code'],
-            'file_path' => 'premium-projects/source-codes/source.zip',
-        ]);
-        $member = User::create([
-            'name' => 'Alex Buyer',
-            'email' => 'alex@example.com',
-            'password' => 'secret-password',
-        ]);
-        $member->forceFill(['email_verified_at' => now()])->save();
-
-        $response = $this->actingAs($member, 'api')->postJson('/api/orders/initiate', [
-            'pricing_tier_id' => $tier->id,
-            'payment_gateway' => 'manual',
-        ])->assertCreated()
-            ->assertJsonPath('data.order.amount', '90.00')
-            ->assertJsonPath('data.order.payment_status', 'pending')
-            ->assertJsonPath('data.checkout.provider_session_created', false);
-
-        $downloadUrl = $response->json('data.download_url');
-        $token = Str::afterLast($downloadUrl, '/');
-        $this->assertNotSame(hash('sha256', $token), $token);
-        $this->assertDatabaseHas('project_orders', [
-            'pricing_tier_id' => $tier->id,
-            'amount' => '90.00',
-            'payment_status' => 'pending',
-            'download_token' => hash('sha256', $token),
-        ]);
-
-        $this->getJson($downloadUrl)->assertForbidden();
+            ->assertJsonPath('sslcommerz_checkout_enabled', true);
     }
 
     public function test_completed_order_can_download_only_from_private_storage_and_increments_count(): void

@@ -110,7 +110,7 @@ class MemberDashboardTest extends TestCase
             'customer_name' => $member->name,
             'customer_email' => $member->email,
             'amount' => 25,
-            'payment_gateway' => 'stripe',
+            'payment_gateway' => 'sslcommerz',
             'payment_status' => $status,
             'download_token' => hash('sha256', Str::random(64)),
             'token_expires_at' => $tokenExpiresAt ?? now()->addDay(),

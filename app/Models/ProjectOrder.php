@@ -4,6 +4,7 @@ namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 
 class ProjectOrder extends Model
 {
@@ -17,7 +18,6 @@ class ProjectOrder extends Model
         'payment_gateway',
         'transaction_id',
         'currency',
-        'stripe_checkout_session_id',
         'payment_status',
         'download_token',
         'download_token_encrypted',
@@ -25,7 +25,7 @@ class ProjectOrder extends Model
         'token_expires_at',
     ];
 
-    protected $hidden = ['download_token', 'download_token_encrypted'];
+    protected $hidden = ['download_token', 'download_token_encrypted', 'stripe_checkout_session_id'];
 
     protected $casts = [
         'amount' => 'decimal:2',
@@ -42,5 +42,22 @@ class ProjectOrder extends Model
     public function pricingTier(): BelongsTo
     {
         return $this->belongsTo(ProjectPricingTier::class, 'pricing_tier_id');
+    }
+
+    public function refund(): HasOne
+    {
+        return $this->hasOne(ProjectOrderRefund::class, 'project_order_id');
+    }
+
+    public function isRefunded(): bool
+    {
+        return $this->relationLoaded('refund')
+            ? $this->getRelation('refund') !== null
+            : $this->refund()->exists();
+    }
+
+    public function effectivePaymentStatus(): string
+    {
+        return $this->isRefunded() ? 'refunded' : (string) $this->payment_status;
     }
 }

@@ -13,7 +13,7 @@
         </td></tr>
         <tr><td style="padding:28px 32px">
             <p style="margin-top:0">Hi {{ $order->customer_name }},</p>
-            <p>Thank you for your purchase. Your secure download link is available for {{ config('services.stripe.download_token_days') }} days.</p>
+            <p>Thank you for your purchase. Your secure download link is available for {{ config('services.sslcommerz.download_token_days', 7) }} days.</p>
             <p style="margin:24px 0">
                 <a href="{{ $downloadUrl }}" style="display:inline-block;padding:14px 22px;border-radius:8px;background:#6d28d9;color:#fff;text-decoration:none;font-weight:bold">Download source code</a>
             </p>

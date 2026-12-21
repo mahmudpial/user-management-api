@@ -15,6 +15,8 @@ class ProjectPricingTier extends Model
         'tier_name',
         'price',
         'discount_price',
+        'price_bdt',
+        'discount_price_bdt',
         'billing_type',
         'features',
         'file_path',
@@ -23,10 +25,12 @@ class ProjectPricingTier extends Model
     protected $casts = [
         'price' => 'decimal:2',
         'discount_price' => 'decimal:2',
+        'price_bdt' => 'decimal:2',
+        'discount_price_bdt' => 'decimal:2',
         'features' => 'array',
     ];
 
-    protected $appends = ['formatted_price', 'file_available'];
+    protected $appends = ['formatted_price', 'formatted_price_bdt', 'file_available'];
 
     protected $hidden = ['file_path'];
 
@@ -48,6 +52,13 @@ class ProjectPricingTier extends Model
             '.',
             ','
         ));
+    }
+
+    protected function formattedPriceBdt(): Attribute
+    {
+        return Attribute::get(fn (): ?string => $this->price_bdt === null
+            ? null
+            : number_format((float) ($this->discount_price_bdt ?? $this->price_bdt), 2, '.', ','));
     }
 
     protected function fileAvailable(): Attribute

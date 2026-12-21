@@ -18,7 +18,10 @@ return Application::configure(basePath: dirname(__DIR__))
         $middleware->trustProxies(at: '*', headers: Request::HEADER_X_FORWARDED_PROTO);
         // HandleCors অবশ্যই সবার আগে বা সবার উপরে থাকা ভালো
         $middleware->append(HandleCors::class);
-        $middleware->validateCsrfTokens(except: ['api/webhooks/lemonsqueezy']);
+        $middleware->validateCsrfTokens(except: [
+            'api/sslcommerz/ipn',
+            'api/sslcommerz/callback/*',
+        ]);
 
         $middleware->alias([
             'admin' => CheckAdminRole::class,

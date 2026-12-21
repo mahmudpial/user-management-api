@@ -19,7 +19,7 @@ class PremiumProjectController extends Controller
 
         return response()->json([
             'status' => true,
-            'checkout_enabled' => (bool) config('services.lemonsqueezy.checkout_enabled'),
+            'sslcommerz_checkout_enabled' => (bool) config('services.sslcommerz.checkout_enabled'),
             'data' => $projects,
         ]);
     }

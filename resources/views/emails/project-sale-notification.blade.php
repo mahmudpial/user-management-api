@@ -12,7 +12,7 @@
             <p><strong>License:</strong> {{ $order->pricingTier->tier_name }}</p>
             <p><strong>Customer:</strong> {{ $order->customer_name }} ({{ $order->customer_email }})</p>
             <p><strong>Amount:</strong> {{ strtoupper($order->currency) }} {{ number_format((float) $order->amount, 2) }}</p>
-            <p><strong>Stripe payment:</strong> {{ $order->transaction_id }}</p>
+            <p><strong>Payment reference:</strong> {{ $order->transaction_id }}</p>
         </td></tr>
     </table>
 </body>

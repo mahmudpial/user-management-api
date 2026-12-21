@@ -160,21 +160,87 @@ class ProjectManagementController extends Controller
     public function orders(Request $request)
     {
         $orders = ProjectOrder::query()
-            ->with(['project:id,title,slug', 'pricingTier:id,tier_name'])
-            ->when($request->filled('payment_status'), fn ($query) => $query->where('payment_status', $request->string('payment_status')))
+            ->with([
+                'project:id,title,slug',
+                'pricingTier:id,tier_name',
+                'refund:id,project_order_id,refunded_by,refund_reference,refunded_at',
+            ])
+            ->when($request->filled('payment_status'), function ($query) use ($request): void {
+                $paymentStatus = $request->string('payment_status')->toString();
+                if ($paymentStatus === 'refunded') {
+                    $query->whereHas('refund');
+
+                    return;
+                }
+
+                $query->whereDoesntHave('refund')->where('payment_status', $paymentStatus);
+            })
             ->when($request->filled('payment_gateway'), fn ($query) => $query->where('payment_gateway', $request->string('payment_gateway')))
             ->latest()
             ->paginate(min(max($request->integer('per_page', 20), 1), 100));
 
+        $orders->getCollection()->each(function (ProjectOrder $order): void {
+            $order->setAttribute('payment_status', $order->effectivePaymentStatus());
+        });
+
         return response()->json(['status' => true, 'data' => $orders]);
+    }
+
+    public function refundOrder(Request $request, ProjectOrder $order)
+    {
+        $validated = $request->validate([
+            'refund_reference' => ['nullable', 'string', 'max:255'],
+        ]);
+
+        $refund = DB::transaction(function () use ($request, $order, $validated) {
+            $lockedOrder = ProjectOrder::query()->lockForUpdate()->findOrFail($order->id);
+
+            if ($lockedOrder->payment_gateway !== 'sslcommerz' || $lockedOrder->payment_status !== 'completed') {
+                return null;
+            }
+
+            if ($lockedOrder->refund()->exists()) {
+                return false;
+            }
+
+            return $lockedOrder->refund()->create([
+                'refunded_by' => $request->user()->id,
+                'refund_reference' => $validated['refund_reference'] ?? null,
+                'refunded_at' => now(),
+            ]);
+        });
+
+        if ($refund === null) {
+            return response()->json([
+                'status' => false,
+                'message' => 'Only completed SSLCOMMERZ orders can be recorded as refunded.',
+            ], 409);
+        }
+
+        if ($refund === false) {
+            return response()->json([
+                'status' => false,
+                'message' => 'This order already has a refund record.',
+            ], 409);
+        }
+
+        return response()->json([
+            'status' => true,
+            'message' => 'Refund recorded. Confirm the refund was completed in the SSLCOMMERZ dashboard first.',
+            'data' => [
+                'order_number' => $order->order_number,
+                'payment_status' => 'refunded',
+                'refund' => $refund,
+            ],
+        ], 201);
     }
 
     public function updateOrderPayment(UpdateProjectOrderPaymentRequest $request, ProjectOrder $order)
     {
-        if ($order->payment_gateway === 'stripe') {
+        if ($order->payment_gateway !== 'manual') {
             return response()->json([
                 'status' => false,
-                'message' => 'Stripe orders can only be marked paid by a verified Stripe event.',
+                'message' => 'Automated payment orders can only be updated after provider verification.',
             ], 409);
         }
 

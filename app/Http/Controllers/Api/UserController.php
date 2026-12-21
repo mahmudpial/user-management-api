@@ -25,11 +25,11 @@ class UserController extends Controller
 
         $orders = ProjectOrder::query()
             ->whereRaw('LOWER(customer_email) = ?', [mb_strtolower($user->email)])
-            ->with(['project:id,title,slug', 'pricingTier:id,tier_name,file_path'])
+            ->with(['project:id,title,slug', 'pricingTier:id,tier_name,file_path', 'refund:id,project_order_id'])
             ->latest()
             ->get();
 
-        $completedOrders = $orders->where('payment_status', 'completed');
+        $completedOrders = $orders->filter(fn (ProjectOrder $order): bool => $order->effectivePaymentStatus() === 'completed');
 
         return response()->json([
             'status' => true,
@@ -42,7 +42,8 @@ class UserController extends Controller
                 ],
                 'orders' => $orders->map(function (ProjectOrder $order): array {
                     $filePath = $order->pricingTier?->file_path;
-                    $canDownload = $order->payment_status === 'completed'
+                    $paymentStatus = $order->effectivePaymentStatus();
+                    $canDownload = $paymentStatus === 'completed'
                         && filled($filePath)
                         && Storage::disk(config('filesystems.project_disk', 'local'))->exists($filePath);
 
@@ -56,7 +57,7 @@ class UserController extends Controller
                         'license' => $order->pricingTier?->tier_name,
                         'amount' => $order->amount,
                         'currency' => strtoupper($order->currency),
-                        'payment_status' => $order->payment_status,
+                        'payment_status' => $paymentStatus,
                         'download_count' => $order->download_count,
                         'can_download' => $canDownload,
                         'created_at' => $order->created_at,
@@ -79,6 +80,10 @@ class UserController extends Controller
 
         if (! hash_equals(mb_strtolower($user->email), mb_strtolower($order->customer_email))) {
             return response()->json(['status' => false, 'message' => 'Order not found.'], 404);
+        }
+
+        if ($order->isRefunded()) {
+            return response()->json(['status' => false, 'message' => 'This order was refunded and is no longer available for download.'], 403);
         }
 
         if ($order->payment_status !== 'completed') {
