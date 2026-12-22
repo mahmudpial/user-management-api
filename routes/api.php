@@ -6,6 +6,7 @@ use App\Http\Controllers\Api\AdminController;
 use App\Http\Controllers\Api\AffiliateController;
 use App\Http\Controllers\Api\AuthController;
 use App\Http\Controllers\Api\CategoryController;
+use App\Http\Controllers\Api\ClientReviewController;
 use App\Http\Controllers\Api\CommentController;
 use App\Http\Controllers\Api\ContactController;
 use App\Http\Controllers\Api\EmailVerificationController;
@@ -33,8 +34,10 @@ Route::get('/categories', [CategoryController::class, 'index']);
 Route::get('/tags', [TagController::class, 'index']);
 Route::get('/posts', [PostController::class, 'index']);
 Route::get('/posts/{slug}', [PostController::class, 'show']);
-Route::post('/contacts', [ContactController::class, 'store'])->middleware('throttle:5,1');
-Route::post('/quote-requests', [QuoteRequestController::class, 'store'])->middleware('throttle:5,1');
+Route::post('/contacts', [ContactController::class, 'store'])->middleware('throttle:contacts');
+Route::post('/quote-requests', [QuoteRequestController::class, 'store'])->middleware('throttle:quote-requests');
+Route::get('/reviews', [ClientReviewController::class, 'index'])->middleware('throttle:reviews-read');
+Route::post('/reviews', [ClientReviewController::class, 'store'])->middleware('throttle:reviews-submit');
 Route::post('/posts/{id}/comments', [CommentController::class, 'store']);
 Route::post('/posts/{id}/likes', [LikeController::class, 'toggle']);
 Route::get('/services', [ServiceController::class, 'index']);
@@ -45,43 +48,43 @@ Route::get('/premium-projects/{slug}', [PremiumProjectController::class, 'show']
 
 // Affiliate Resources, Safe Redirects & Dynamic Sitemap
 Route::get('/affiliate/resources', [AffiliateController::class, 'resources']);
-Route::get('/go/{slug}', [AffiliateController::class, 'redirect'])->middleware('throttle:60,1');
-Route::get('/go/{slug}/resolve', [AffiliateController::class, 'resolve'])->middleware('throttle:60,1');
+Route::get('/go/{slug}', [AffiliateController::class, 'redirect'])->middleware('throttle:affiliate-redirect');
+Route::get('/go/{slug}/resolve', [AffiliateController::class, 'resolve'])->middleware('throttle:affiliate-resolve');
 Route::get('/sitemap.xml', [AffiliateController::class, 'sitemap']);
 Route::post('/sslcommerz/ipn', [SslCommerzController::class, 'ipn'])
-    ->middleware('throttle:120,1')
+    ->middleware('throttle:sslcommerz-ipn')
     ->name('sslcommerz.ipn');
 Route::post('/sslcommerz/callback/success', [SslCommerzController::class, 'success'])
-    ->middleware('throttle:30,1')
+    ->middleware('throttle:sslcommerz-callback-success')
     ->name('sslcommerz.callback.success');
 Route::post('/sslcommerz/callback/fail', [SslCommerzController::class, 'fail'])
-    ->middleware('throttle:30,1')
+    ->middleware('throttle:sslcommerz-callback-fail')
     ->name('sslcommerz.callback.fail');
 Route::post('/sslcommerz/callback/cancel', [SslCommerzController::class, 'cancel'])
-    ->middleware('throttle:30,1')
+    ->middleware('throttle:sslcommerz-callback-cancel')
     ->name('sslcommerz.callback.cancel');
 Route::middleware('auth:api')->group(function () {
     Route::post('/sslcommerz/checkout', [SslCommerzController::class, 'store'])
-        ->middleware('throttle:10,1')
+        ->middleware('throttle:sslcommerz-checkout')
         ->name('sslcommerz.checkout');
     Route::get('/sslcommerz/orders/{order_number}/status', [SslCommerzController::class, 'status'])
-        ->middleware('throttle:30,1')
+        ->middleware('throttle:sslcommerz-order-status')
         ->name('sslcommerz.orders.status');
 });
 Route::get('/orders/download/{download_token}', [ProjectOrderController::class, 'download'])
     ->name('premium-projects.download');
 Route::get('/email/verify/{id}/{hash}', [EmailVerificationController::class, 'verify'])
-    ->middleware('throttle:6,1')
+    ->middleware('throttle:email-verify')
     ->name('verification.verify');
 Route::post('/email/verification-notification', [EmailVerificationController::class, 'send'])
-    ->middleware(['auth:sanctum,api', 'throttle:6,1'])
+    ->middleware(['auth:sanctum,api', 'throttle:email-verification-send'])
     ->name('verification.send');
 
 // ── Auth routes ──────────────────────────────────────────────
 Route::prefix('auth')->group(function () {
     Route::post('/register', [AuthController::class, 'register']);
     Route::post('/login', [AuthController::class, 'login']);
-    Route::post('/forgot-password', [PasswordResetController::class, 'forgotPassword'])->middleware('throttle:5,1');
+    Route::post('/forgot-password', [PasswordResetController::class, 'forgotPassword'])->middleware('throttle:forgot-password');
     Route::post('/reset-password', [PasswordResetController::class, 'resetPassword']);
 });
 
@@ -158,6 +161,12 @@ Route::middleware(['auth:api', 'admin'])->prefix('admin')->group(function () {
     Route::get('/comments', [CommentController::class, 'index']);
     Route::patch('/comments/{comment}/approve', [CommentController::class, 'approve']);
     Route::delete('/comments/{comment}', [CommentController::class, 'destroy']);
+
+    // Client Reviews Moderation
+    Route::get('/reviews', [ClientReviewController::class, 'adminIndex']);
+    Route::patch('/reviews/{review}/approve', [ClientReviewController::class, 'approve']);
+    Route::patch('/reviews/{review}/reject', [ClientReviewController::class, 'reject']);
+    Route::delete('/reviews/{review}', [ClientReviewController::class, 'destroy']);
 
     // Contacts / Messages
     Route::get('/contacts', [ContactController::class, 'index']);
