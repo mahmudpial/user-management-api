@@ -7,4 +7,4 @@ Route::get('/', function () {
     return view('welcome');
 });
 
-Route::get('/go/{slug}', [AffiliateController::class, 'redirect'])->middleware('throttle:60,1');
+Route::get('/go/{slug}', [AffiliateController::class, 'redirect'])->middleware('throttle:affiliate-web-redirect');
