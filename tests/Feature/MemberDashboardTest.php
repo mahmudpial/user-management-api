@@ -47,6 +47,47 @@ class MemberDashboardTest extends TestCase
         $this->assertSame(1, $order->fresh()->download_count);
     }
 
+    public function test_download_url_mode_returns_stream_flag_for_local_disk_without_double_counting(): void
+    {
+        config(['filesystems.project_disk' => 'local']);
+        Storage::fake('local');
+        Storage::disk('local')->put('source/member.zip', 'source');
+        $member = $this->verifiedMember();
+        $order = $this->createOrder($member, 'completed');
+
+        $this->actingAs($member, 'api')
+            ->getJson('/api/user/orders/'.$order->id.'/download?mode=url')
+            ->assertOk()
+            ->assertJsonPath('status', true)
+            ->assertJsonPath('data.download_url', null)
+            ->assertJsonPath('data.stream', true)
+            ->assertJsonPath('data.filename', $order->project->slug.'-source-code.zip');
+
+        // Must not increment download count until the actual stream download occurs
+        $this->assertSame(0, $order->fresh()->download_count);
+    }
+
+    public function test_download_url_mode_returns_presigned_url_for_s3_disk_and_increments_count(): void
+    {
+        config(['filesystems.project_disk' => 's3']);
+        $s3 = Storage::fake('s3');
+        $s3->put('source/member.zip', 'source');
+        $s3->buildTemporaryUrlsUsing(fn (string $path): string => 'https://r2.example.test/signed/'.$path);
+
+        $member = $this->verifiedMember();
+        $order = $this->createOrder($member, 'completed');
+
+        $this->actingAs($member, 'api')
+            ->getJson('/api/user/orders/'.$order->id.'/download?mode=url')
+            ->assertOk()
+            ->assertJsonPath('status', true)
+            ->assertJsonPath('data.download_url', 'https://r2.example.test/signed/source/member.zip')
+            ->assertJsonPath('data.stream', false)
+            ->assertJsonPath('data.filename', $order->project->slug.'-source-code.zip');
+
+        $this->assertSame(1, $order->fresh()->download_count);
+    }
+
     public function test_member_cannot_download_another_users_purchase(): void
     {
         Storage::fake('local');
