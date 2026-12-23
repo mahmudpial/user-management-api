@@ -99,7 +99,8 @@ class UserController extends Controller
             return response()->json(['status' => false, 'message' => 'The project download is unavailable.'], 404);
         }
 
-        $order->increment('download_count');
+        $filename = $order->project->slug.'-source-code.zip';
+        $resolveUrlMode = $request->query('mode') === 'url';
 
         if ($diskName !== 'local' && method_exists($disk, 'temporaryUrl')) {
             try {
@@ -107,9 +108,22 @@ class UserController extends Controller
                     $filePath,
                     now()->addHours(12),
                     [
-                        'ResponseContentDisposition' => 'attachment; filename="'.$order->project->slug.'-source-code.zip"',
+                        'ResponseContentDisposition' => 'attachment; filename="'.$filename.'"',
                     ]
                 );
+
+                $order->increment('download_count');
+
+                if ($resolveUrlMode) {
+                    return response()->json([
+                        'status' => true,
+                        'data' => [
+                            'download_url' => $presignedUrl,
+                            'stream' => false,
+                            'filename' => $filename,
+                        ],
+                    ]);
+                }
 
                 return redirect()->away($presignedUrl);
             } catch (\Throwable) {
@@ -117,7 +131,20 @@ class UserController extends Controller
             }
         }
 
-        return $disk->download($filePath, $order->project->slug.'-source-code.zip');
+        if ($resolveUrlMode) {
+            return response()->json([
+                'status' => true,
+                'data' => [
+                    'download_url' => null,
+                    'stream' => true,
+                    'filename' => $filename,
+                ],
+            ]);
+        }
+
+        $order->increment('download_count');
+
+        return $disk->download($filePath, $filename);
     }
 
     // ── Get profile ───────────────────────────────────────────
